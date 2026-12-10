@@ -69,7 +69,7 @@ def init_logging():
         },
         "loggers": {
             "": {
-                "handlers": ["syslog", "stdout"],
+                "handlers": ["syslog", "stdout", "stderr"],
                 "level": logging.INFO,
             },
         },

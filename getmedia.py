@@ -95,13 +95,14 @@ def get_imgur_media(url: str) -> Path:
 def get_giphy_media(url: str) -> Path:
     """Downloads a GIF from any Giphy link"""
     response = requests.get(
-        f"https://giphy.com/services/oembed/?url={url}",
+        "https://giphy.com/services/oembed/",
+        params={"url": url},
         timeout=30
     )
     assert response.status_code == 200, f"Response code was {response.status_code} with body {response.text} from url {url}"
     giphy_info: dict = response.json()
-    giphy_url: str = giphy_info[url]
-    giphy_id = Path(urlsplit(url).path).parent
+    giphy_url: str = giphy_info["url"]
+    giphy_id = Path(urlsplit(url).path).name
     file_path = (Path(settings["media"]["media_folder"]) / giphy_id).with_suffix('.gif')
     giphy_file = save_file(giphy_url, file_path)
     # Check the hash to make sure it's not a GIF saying "This content is not available"
@@ -133,7 +134,10 @@ def get_media(url: str) -> Path | None:
         os.makedirs(settings["media"]["media_folder"])
         logging.info('Media folder not found, created a new one')
     # Download and save the linked image
-    if 'redd.it' in url or 'reddituploads.com' in url:  # Reddit-hosted images
+    if 'v.redd.it' in url:  # Reddit-hosted videos aren't supported yet
+        logging.warning(f"URL {url} is a Reddit video, which is not supported")
+        return None
+    elif 'redd.it' in url or 'reddituploads.com' in url:  # Reddit-hosted images
         return get_reddit_media(url)
     elif 'imgur.com' in url:  # Imgur
         return get_imgur_media(url)
