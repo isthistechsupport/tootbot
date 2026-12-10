@@ -1,5 +1,4 @@
 import os
-import sys
 import praw
 import redis
 import tweepy
@@ -58,16 +57,18 @@ def get_reddit_posts(subreddit_info: praw.reddit.models.Subreddit) -> dict[str, 
 
 def get_twitter_caption(submission: praw.reddit.models.Submission) -> str:
     """Create the caption for the Twitter post"""
-    hashtags = settings['general']['hashtags'].split(',')
-    hashtag_string = ' '.join([f'#{hashtag.strip()}' for hashtag in hashtags]) if hashtags else ''
-    # Set the Twitter max title length for 280, minus the length of the shortlink and hashtags, minus one for the space between title and shortlink
-    twitter_max_title_length = 280 - len(submission.shortlink) - len(hashtag_string) - 1
-    # Create contents of the Twitter post
-    if len(submission.title) < twitter_max_title_length:
-        twitter_caption = f'{submission.title} {hashtag_string} {submission.shortlink}'
-    else:
-        twitter_caption = f'{submission.title[:twitter_max_title_length-3]}... {hashtag_string} {submission.shortlink}'
-    return twitter_caption
+    raw_hashtags = settings['general']['hashtags'] or ''
+    hashtags = [hashtag.strip().lstrip('#') for hashtag in raw_hashtags.split(',') if hashtag.strip().lstrip('#')]
+    hashtag_string = ' '.join(f'#{hashtag}' for hashtag in hashtags)
+    suffix = f'{hashtag_string} {submission.shortlink}' if hashtag_string else submission.shortlink
+    # Twitter counts every link as 23 characters (t.co), so reserve at least that much for the shortlink
+    suffix_length = len(suffix) - len(submission.shortlink) + max(len(submission.shortlink), 23)
+    # Max title length is 280, minus the hashtags and shortlink, minus one for the space before them
+    twitter_max_title_length = 280 - suffix_length - 1
+    title = submission.title
+    if len(title) > twitter_max_title_length:
+        title = f'{title[:twitter_max_title_length - 3]}...'
+    return f'{title} {suffix}'
 
 
 def setup_connection_reddit(subreddit: str) -> praw.reddit.models.Subreddit:
@@ -82,17 +83,13 @@ def setup_connection_reddit(subreddit: str) -> praw.reddit.models.Subreddit:
 
 
 def duplicate_check(id: str) -> bool:
-    """Check if the post has already been posted"""
-    try:
-        r = redis.Redis(
-            host=settings['redis']['host'],
-            port=int(settings['redis']['port']),
-            db=0, password=settings['redis']['password']
-        )
-        return bool(r.get(id))
-    except Exception as e:
-        logging.critical(e, stack_info=True, exc_info=True)
-        sys.exit(-1)
+    """Check if the post has already been posted. Redis errors propagate so the main loop can retry next cycle."""
+    r = redis.Redis(
+        host=settings['redis']['host'],
+        port=int(settings['redis']['port']),
+        db=0, password=settings['redis']['password']
+    )
+    return bool(r.get(id))
 
 
 def log_post(id: str, post_url: str):
@@ -146,7 +143,12 @@ def make_post(post_dict: dict[str, praw.reddit.models.Submission]):
         logging.info('No new posts found')
         return
     post_id = post_dict[post].id
-    media_file = get_media(post_dict[post].url)
+    try:
+        media_file = get_media(post_dict[post].url)
+    except Exception as e:
+        # A failed download must not stop the post from being handled, or it gets retried every cycle
+        logging.error(f'Failed to get media for {post_id}: {e}', exc_info=True)
+        media_file = None
     # Make sure the post contains media, if MEDIA_POSTS_ONLY in config is set to True
     is_media_allowed_and_available = strtobool(settings['media']['media_posts_only']) and media_file
     is_non_media_allowed = not strtobool(settings['media']['media_posts_only'])

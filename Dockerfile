@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.10.9-alpine
+FROM python:3.13-alpine
 WORKDIR /app
 COPY ["*.py", "requirements.txt", "./"]
 RUN pip3 install -r requirements.txt

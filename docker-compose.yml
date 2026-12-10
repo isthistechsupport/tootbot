@@ -1,6 +1,7 @@
 services:
   app:
     image: isthistechsupport/tootbot:latest
+    restart: unless-stopped
     environment:
       - TOOTBOT_GENERAL_SUBREDDIT_TO_MONITOR
       - TOOTBOT_GENERAL_DELAY_BETWEEN_POSTS
@@ -30,8 +31,6 @@ services:
   redisdb:
     image: redis:7-alpine
     restart: always
-    ports:
-      - '${TOOTBOT_REDIS_PORT}:${TOOTBOT_REDIS_PORT}'
     command: "redis-server --save 20 1 --loglevel warning --requirepass ${TOOTBOT_REDIS_PASSWORD} --port ${TOOTBOT_REDIS_PORT}"
     volumes: 
       - redis:/data
