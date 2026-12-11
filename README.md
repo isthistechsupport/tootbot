@@ -81,6 +81,15 @@ The developers of Tootbot hold no liability for what you do with this script or 
 
 * Done!
 
+## Releasing
+
+GitHub Actions builds the image for `linux/amd64`, `linux/arm64`, `linux/arm/v7` and `linux/386` and pushes it to Docker Hub:
+
+* Every push to `main` publishes `isthistechsupport/tootbot:main`.
+* Pushing a version tag such as `v3.2.0` publishes `3.2.0`, `3.2`, `3` and `latest`.
+
+Pull requests are only built, not pushed. Publishing needs two repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with read & write access).
+
 ## License
 
 This code is open sourced under the [GPL license v3](LICENSE.txt)
